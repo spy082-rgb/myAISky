@@ -2,3 +2,8 @@
 __pycache__/
 *.pyc
 note/
+
+# 로컬 DB / 환경 설정
+*.db
+.env
+.mcp.json
