@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator, List
+from typing import Iterator, List, Optional
 
 DB_PATH = Path(__file__).resolve().parent / "weather_logs.db"
 KST = timezone(timedelta(hours=9))
@@ -56,3 +56,13 @@ def list_logs(limit: int = 50) -> List[dict]:
             (limit,),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def minutes_since_last_log() -> Optional[float]:
+    """마지막 적재 후 경과 분. 적재 기록이 없으면 None."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT timestamp FROM weather_logs ORDER BY id DESC LIMIT 1").fetchone()
+    if not row:
+        return None
+    last = datetime.strptime(row["timestamp"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
+    return (datetime.now(KST) - last).total_seconds() / 60
