@@ -12,7 +12,7 @@ async function syncData(){log('날씨 데이터 동기화 요청…');
   $('s-temp').textContent=W.temperature+'°C';$('h-icon').textContent=icon(W.condition);$('h-temp').textContent=W.temperature+'°C';$('h-cond').textContent=W.condition;$('h-meta').textContent=`${W.location} · ${W.source} · ${W.updated_at}`;$('s-feel').textContent=(W.feels_like??'--')+'°C';
   $('s-hum').textContent=(W.humidity??'--')+'%';$('s-wind').textContent=(W.wind_speed??'--')+' m/s';
   $('analysis').textContent=`${W.location} 현재 ${W.condition}, 기온 ${W.temperature}°C. (출처: ${W.source}, ${W.updated_at})`;
-  drawTrend(W.trend);log(`동기화 완료 - ${W.condition} ${W.temperature}°C [${W.source}] · DB 적재`,'ok');loadLogs()}
+  drawTrend(W.trend);log(`동기화 완료 - ${W.condition} ${W.temperature}°C [${W.source}]${W.source==='fallback'?' · DB 미적재':' · DB 적재'}`,'ok');loadLogs()}
  catch(e){log('동기화 실패: '+e)}}
 const ICONS=[['뇌우','⛈️'],['눈','❄️'],['비','🌧️'],['소나기','🌦️'],['이슬비','🌦️'],['빗방울','🌧️'],['안개','🌫️'],['흐림','☁️'],['구름','⛅'],['대체로','🌤️'],['맑음','☀️']];
 const icon=c=>(ICONS.find(([k])=>c.includes(k))||[0,'🌈'])[1];

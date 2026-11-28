@@ -22,7 +22,6 @@ KST = timezone(timedelta(hours=9))
 
 # 기본 위치: 서울
 LOCATION_NAME = "Seoul"
-LAT, LON = 37.5665, 126.9780
 KMA_NX, KMA_NY = 55, 127  # 서울 기상청 격자
 KMA_BASE_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0"
 
@@ -72,91 +71,79 @@ class WeatherResponse(BaseModel):
     trend: List[float] = []
 
 
-# ---------------------------------------------------------------- 날씨
-WMO_KO = {
-    0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림",
-    45: "안개", 48: "안개", 51: "이슬비", 53: "이슬비", 55: "이슬비",
-    61: "비", 63: "비", 65: "강한 비", 71: "눈", 73: "눈", 75: "강한 눈",
-    80: "소나기", 81: "소나기", 82: "강한 소나기", 95: "뇌우",
-}
+# ---------------------------------------------------------------- 날씨 (기상청 KMA)
+SOURCE_KMA = "Korea Meteorological Administration (KMA)"
 KMA_PTY = {"0": "맑음", "1": "비", "2": "비/눈", "3": "눈", "5": "빗방울", "6": "빗방울/눈날림", "7": "눈날림"}
+KMA_SKY = {"1": "맑음", "3": "구름많음", "4": "흐림"}
+
+
+def _kma_get(operation: str, base_date: str, base_time: str, rows: int) -> list:
+    r = requests.get(
+        f"{KMA_BASE_URL}/{operation}",
+        params={
+            "serviceKey": KMA_SERVICE_KEY, "dataType": "JSON", "numOfRows": rows,
+            "base_date": base_date, "base_time": base_time, "nx": KMA_NX, "ny": KMA_NY,
+        },
+        timeout=5,
+    )
+    r.raise_for_status()
+    return r.json()["response"]["body"]["items"]["item"]
+
+
+def _feels_like(temp: float, wind_ms: float) -> float:
+    """체감온도: 기온 10도 이하 & 풍속 1.3m/s 이상이면 윈드칠, 아니면 기온 그대로."""
+    v = wind_ms * 3.6  # km/h
+    if temp <= 10 and v >= 4.8:
+        v16 = v ** 0.16
+        return round(13.12 + 0.6215 * temp - 11.37 * v16 + 0.3965 * temp * v16, 1)
+    return temp
 
 
 def fetch_kma_weather() -> Optional[dict]:
-    """기상청 초단기실황 (공공데이터포털). 키가 없거나 실패하면 None."""
+    """기상청 초단기실황(getUltraSrtNcst) + 초단기예보(getUltraSrtFcst). 실황 실패 시 None."""
     if not KMA_SERVICE_KEY:
         return None
-    now = datetime.now(KST) - timedelta(minutes=45)  # 실황은 정시 이후 약 40분 뒤 제공
+    ref = datetime.now(KST) - timedelta(minutes=45)  # 실황은 정시 약 40분 뒤, 예보는 30분 기준 45분 뒤 제공
     try:
-        r = requests.get(
-            f"{KMA_BASE_URL}/getUltraSrtNcst",
-            params={
-                "serviceKey": KMA_SERVICE_KEY, "dataType": "JSON", "numOfRows": 10,
-                "base_date": now.strftime("%Y%m%d"), "base_time": now.strftime("%H00"),
-                "nx": KMA_NX, "ny": KMA_NY,
-            },
-            timeout=5,
-        )
-        r.raise_for_status()
-        items = r.json()["response"]["body"]["items"]["item"]
+        items = _kma_get("getUltraSrtNcst", ref.strftime("%Y%m%d"), ref.strftime("%H00"), 10)
         v = {i["category"]: i["obsrValue"] for i in items}
-        return {
-            "temperature": float(v["T1H"]),
+        temp, wind = float(v["T1H"]), float(v["WSD"])
+        data = {
+            "temperature": temp,
+            "feels_like": _feels_like(temp, wind),
             "humidity": int(float(v["REH"])),
-            "wind_speed": float(v["WSD"]),
+            "wind_speed": wind,
             "condition": KMA_PTY.get(v.get("PTY", "0"), "맑음"),
-            "source": "KMA",
+            "source": SOURCE_KMA,
+            "trend": [temp],
         }
     except Exception as e:
-        print(f"[KMA] 호출 실패: {type(e).__name__}")  # 키가 노출되지 않도록 메시지는 출력하지 않음
+        print(f"[KMA] 실황 호출 실패: {type(e).__name__}")  # 키가 노출되지 않도록 메시지는 출력하지 않음
         return None
-
-
-def fetch_open_meteo() -> Optional[dict]:
-    """Open-Meteo (키 불필요). 현재값 + 최근 시간별 기온 트렌드."""
-    try:
-        r = requests.get(
-            "https://api.open-meteo.com/v1/forecast",
-            params={
-                "latitude": LAT, "longitude": LON, "timezone": "Asia/Seoul",
-                "current": "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code",
-                "hourly": "temperature_2m", "past_hours": 6, "forecast_hours": 6,
-            },
-            timeout=5,
-        )
-        r.raise_for_status()
-        d = r.json()
-        c = d["current"]
-        return {
-            "temperature": c["temperature_2m"],
-            "feels_like": c["apparent_temperature"],
-            "humidity": int(c["relative_humidity_2m"]),
-            "wind_speed": c["wind_speed_10m"],
-            "condition": WMO_KO.get(c["weather_code"], "알 수 없음"),
-            "source": "Open-Meteo",
-            "trend": d["hourly"]["temperature_2m"][:13],
-        }
-    except Exception:
-        return None
+    try:  # 예보는 보조 정보(트렌드/하늘상태)이므로 실패해도 실황은 유지
+        fc = _kma_get("getUltraSrtFcst", ref.strftime("%Y%m%d"), ref.strftime("%H30"), 60)
+        fc.sort(key=lambda i: (i["fcstDate"], i["fcstTime"]))
+        data["trend"] += [float(i["fcstValue"]) for i in fc if i["category"] == "T1H"][:6]
+        sky = next((i["fcstValue"] for i in fc if i["category"] == "SKY"), None)
+        if data["condition"] == "맑음" and sky:  # 강수가 없을 때만 구름 상태 반영
+            data["condition"] = KMA_SKY.get(sky, "맑음")
+    except Exception as e:
+        print(f"[KMA] 예보 호출 실패: {type(e).__name__}")
+    return data
 
 
 def fetch_weather() -> WeatherResponse:
-    """기상청 -> Open-Meteo -> 더미값 순으로 시도."""
-    data = fetch_kma_weather()
-    meteo = fetch_open_meteo()
-    if data and meteo:  # 기상청 실황 + Open-Meteo 트렌드/체감온도 보강
-        data.setdefault("feels_like", meteo["feels_like"])
-        data["trend"] = meteo["trend"]
-    data = data or meteo or {
+    """기상청 실황 -> 실패 시 더미값."""
+    data = fetch_kma_weather() or {
         "temperature": 18.0, "feels_like": 17.0, "humidity": 55, "wind_speed": 2.0,
-        "condition": "맑음", "source": "fallback", "trend": [16, 16.5, 17, 18, 19, 19.5, 19, 18.5, 18, 17.5, 17, 16.5, 16],
+        "condition": "맑음", "source": "fallback", "trend": [18, 18.5, 19, 19.5, 19, 18.5, 18],
     }
     return WeatherResponse(location=LOCATION_NAME, updated_at=datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S"), **data)
 
 
 @app.get("/api/weather", response_model=WeatherResponse)
 def api_weather():
-    """실시간 날씨 반환. 실제 API 데이터(기상청/Open-Meteo)는 weather_logs에 자동 적재."""
+    """실시간 날씨 반환. 실제 API 데이터(기상청 KMA)는 weather_logs에 자동 적재."""
     w = fetch_weather()
     if w.source != "fallback":
         try:
