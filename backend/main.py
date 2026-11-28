@@ -23,8 +23,22 @@ KST = timezone(timedelta(hours=9))
 # 기본 위치: 서울
 LOCATION_NAME = "Seoul"
 LAT, LON = 37.5665, 126.9780
-KMA_NX, KMA_NY = 60, 127  # 서울 기상청 격자
-KMA_SERVICE_KEY = os.getenv("KMA_SERVICE_KEY", "")  # 공공데이터포털 인증키 (선택)
+KMA_NX, KMA_NY = 55, 127  # 서울 기상청 격자
+KMA_BASE_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0"
+
+
+def _load_dotenv() -> None:
+    """프로젝트 루트의 .env(git 제외)를 읽어 환경변수로 등록. 이미 설정된 값은 유지."""
+    env = BASE_DIR.parent / ".env"
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            k, sep, v = line.partition("=")
+            if sep and not line.lstrip().startswith("#"):
+                os.environ.setdefault(k.strip(), v.strip().strip('"'))
+
+
+_load_dotenv()
+KMA_SERVICE_KEY = os.getenv("KMA_SERVICE_KEY", "")  # 공공데이터포털 인증키
 
 RUN_GUIDE = """
 ==================== myAISky 실행 안내 ====================
@@ -75,7 +89,7 @@ def fetch_kma_weather() -> Optional[dict]:
     now = datetime.now(KST) - timedelta(minutes=45)  # 실황은 정시 이후 약 40분 뒤 제공
     try:
         r = requests.get(
-            "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst",
+            f"{KMA_BASE_URL}/getUltraSrtNcst",
             params={
                 "serviceKey": KMA_SERVICE_KEY, "dataType": "JSON", "numOfRows": 10,
                 "base_date": now.strftime("%Y%m%d"), "base_time": now.strftime("%H00"),
@@ -93,7 +107,8 @@ def fetch_kma_weather() -> Optional[dict]:
             "condition": KMA_PTY.get(v.get("PTY", "0"), "맑음"),
             "source": "KMA",
         }
-    except Exception:
+    except Exception as e:
+        print(f"[KMA] 호출 실패: {type(e).__name__}")  # 키가 노출되지 않도록 메시지는 출력하지 않음
         return None
 
 
@@ -141,7 +156,14 @@ def fetch_weather() -> WeatherResponse:
 
 @app.get("/api/weather", response_model=WeatherResponse)
 def api_weather():
-    return fetch_weather()
+    """실시간 날씨 반환. 실제 API 데이터(기상청/Open-Meteo)는 weather_logs에 자동 적재."""
+    w = fetch_weather()
+    if w.source != "fallback":
+        try:
+            database.insert_log(w.temperature, w.condition)
+        except Exception as e:
+            print(f"[DB] 적재 실패: {type(e).__name__}")
+    return w
 
 
 # ---------------------------------------------------------------- 로그 API (SQLite)

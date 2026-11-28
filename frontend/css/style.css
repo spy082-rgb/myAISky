@@ -26,3 +26,9 @@ svg{width:100%;height:150px}
 .panel h2{margin:0 12px 0 0}
 button{border:0;border-radius:12px;padding:11px 18px;font-size:.9rem;font-weight:600;cursor:pointer;background:#3b6ea5;color:#fff}
 button.alt{background:#e4ddcf;color:#3d3a33}button:hover{opacity:.88}
+.hero{display:flex;align-items:center;gap:22px;margin-top:22px;padding:22px 28px;border-radius:22px;color:#fff;
+ background:linear-gradient(135deg,#4a8fd1,#7fb8e8);box-shadow:0 8px 24px rgba(59,110,165,.35)}
+.h-icon{font-size:4.5rem;line-height:1}.h-temp{font-size:3.2rem;font-weight:700;line-height:1.1}
+.h-cond{font-size:1.2rem;font-weight:600}.h-meta{font-size:.8rem;opacity:.85;margin-top:4px}
+.history{list-style:none;margin:0;padding:0;font-size:.85rem;color:#5a554c}
+.history li{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee}

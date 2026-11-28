@@ -10,6 +10,11 @@
   <div class="badge"><span class="dot"></span>24/7 Sandbox Active</div>
  </header>
 
+ <section class="hero">
+  <div class="h-icon" id="h-icon">🌈</div>
+  <div><div class="h-temp" id="h-temp">--</div><div class="h-cond" id="h-cond">불러오는 중…</div><div class="h-meta" id="h-meta"></div></div>
+ </section>
+
  <section class="stats">
   <div class="card"><div class="label">현재 기온</div><div class="value" id="s-temp">--</div></div>
   <div class="card"><div class="label">체감 온도</div><div class="value" id="s-feel">--</div></div>
@@ -23,6 +28,8 @@
    <div id="analysis">데이터를 불러오는 중…</div>
    <h2>온도 트렌드 (±6시간)</h2>
    <svg id="chart" viewBox="0 0 400 150" preserveAspectRatio="none"></svg>
+   <h2>최근 DB 적재 기록</h2>
+   <ul id="history" class="history"></ul>
   </div>
   <div class="log"><h2>AI 에이전트 실시간 로그</h2><div id="log"></div></div>
  </section>
